@@ -87,7 +87,7 @@ def test_existing_user_can_accept_only_matching_email_invitation() -> None:
         membership = accept_invitation_existing_user(db, raw_token=raw, user=member)
         db.commit()
         assert membership.role == "auditor"
-        with pytest.raises(InvitationMembershipExists):
+        with pytest.raises(InvitationInvalid):
             accept_invitation_existing_user(db, raw_token=raw, user=member)
     engine.dispose()
 
