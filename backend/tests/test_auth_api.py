@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from app.db import get_db
 from app.main import create_app
@@ -9,7 +10,11 @@ from app.security.passwords import hash_password
 
 
 def test_login_returns_access_token_and_me_requires_it() -> None:
-    engine = create_engine("sqlite://")
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
     Base.metadata.create_all(engine)
     TestingSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     with TestingSession() as session:
@@ -33,9 +38,7 @@ def test_login_returns_access_token_and_me_requires_it() -> None:
     app.dependency_overrides[get_db] = override_get_db
     client = TestClient(app)
 
-    denied = client.get("/api/v1/auth/me")
-    assert denied.status_code == 401
-
+    assert client.get("/api/v1/auth/me").status_code == 401
     failed = client.post("/api/v1/auth/login", json={
         "email": "staff@example.test", "password": "incorrect-password"
     })
