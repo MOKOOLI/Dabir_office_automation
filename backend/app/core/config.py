@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_security_settings(self):
         if self.environment.lower() in {"production", "prod"}:
-            if self.secret_key == "dabir-development-only-change-this-secret" or len(self.secret_key) < 32:
+            if (self.secret_key == "dabir-development-only-change-this-secret" or len(self.secret_key) < 32 or any(marker in self.secret_key.lower() for marker in ("replace", "change-me", "placeholder"))):
                 raise ValueError("در محیط عملیاتی، SECRET_KEY تصادفی و حداقل ۳۲ نویسه‌ای الزامی است")
         return self
 
