@@ -1,3 +1,5 @@
+from urllib.parse import urlencode
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -5,15 +7,24 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.db import get_db
 from app.models import User
-from app.schemas.auth import LoginRequest, TokenResponse
+from app.schemas.auth import LoginRequest, PasswordResetConfirm, PasswordResetRequest, TokenResponse
 from app.security.current_user import get_current_user
+from app.security.password_reset import consume_password_reset_token, create_password_reset_token
 from app.security.passwords import verify_password
-from app.security.sessions import issue_refresh_session, revoke_refresh_session, rotate_refresh_session
+from app.security.rate_limit import increment_bucket
+from app.security.sessions import issue_refresh_session, revoke_all_user_sessions, revoke_refresh_session, rotate_refresh_session
 from app.security.tokens import create_access_token
+from app.services.email import send_password_reset_email
 
 router = APIRouter(prefix="/auth", tags=["احراز هویت"])
 _REFRESH_COOKIE = "dabir_refresh"
 _REFRESH_COOKIE_PATH = "/api/v1/auth"
+_GENERIC_RESET_MESSAGE = "اگر حساب فعالی با این ایمیل وجود داشته باشد، راهنمای بازیابی برای آن ارسال خواهد شد."
+
+
+def _client_ip(request: Request) -> str:
+    # Do not trust X-Forwarded-For unless a trusted proxy layer is configured.
+    return request.client.host if request.client else "unknown"
 
 
 def _set_refresh_cookie(response: Response, token: str) -> None:
@@ -39,8 +50,29 @@ def _clear_refresh_cookie(response: Response) -> None:
 
 
 @router.post("/login", response_model=TokenResponse, summary="ورود به دبیر")
-def login(payload: LoginRequest, response: Response, db: Session = Depends(get_db)) -> TokenResponse:
+def login(
+    payload: LoginRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> TokenResponse:
     email = str(payload.email).strip().lower()
+    ip = _client_ip(request)
+    email_attempts = increment_bucket(
+        db, scope="login-email", identity=email, window_seconds=900
+    )
+    ip_attempts = increment_bucket(
+        db, scope="login-ip", identity=ip, window_seconds=900
+    )
+    # Persist counters even when the request is rejected below.
+    db.commit()
+    if email_attempts > 10 or ip_attempts > 60:
+        raise HTTPException(
+            status_code=429,
+            detail="تعداد تلاش‌ها بیش از حد مجاز است؛ کمی بعد دوباره تلاش کنید",
+            headers={"Retry-After": "900"},
+        )
+
     user = db.scalar(select(User).where(User.email == email))
     if user is None or not user.is_active or not verify_password(payload.password, user.password_hash):
         raise HTTPException(
@@ -97,12 +129,59 @@ def logout_all(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, int]:
-    from app.security.sessions import revoke_all_user_sessions
-
     revoked_count = revoke_all_user_sessions(db, user.id)
     db.commit()
     _clear_refresh_cookie(response)
     return {"revoked_sessions": revoked_count}
+
+
+@router.post("/password-reset/request", status_code=202, summary="درخواست بازیابی رمز عبور")
+def request_password_reset(
+    payload: PasswordResetRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    email = str(payload.email).strip().lower()
+    ip = _client_ip(request)
+    email_attempts = increment_bucket(
+        db, scope="reset-email", identity=email, window_seconds=3600
+    )
+    ip_attempts = increment_bucket(
+        db, scope="reset-ip", identity=ip, window_seconds=3600
+    )
+    db.commit()
+    if email_attempts > 3 or ip_attempts > 20:
+        raise HTTPException(
+            status_code=429,
+            detail="تعداد درخواست‌های بازیابی بیش از حد مجاز است",
+            headers={"Retry-After": "3600"},
+        )
+
+    user = db.scalar(select(User).where(User.email == email, User.is_active.is_(True)))
+    settings = get_settings()
+    if user is not None and settings.frontend_base_url:
+        raw_token = create_password_reset_token(db, user)
+        db.commit()
+        reset_url = (
+            f"{settings.frontend_base_url.rstrip('/')}/reset-password?"
+            f"{urlencode({'token': raw_token})}"
+        )
+        send_password_reset_email(user.email, reset_url)
+    return {"message": _GENERIC_RESET_MESSAGE}
+
+
+@router.post("/password-reset/confirm", summary="ثبت رمز عبور جدید")
+def confirm_password_reset(
+    payload: PasswordResetConfirm,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    if not consume_password_reset_token(db, payload.token, payload.new_password):
+        db.commit()
+        raise HTTPException(status_code=400, detail="پیوند بازیابی نامعتبر یا منقضی شده است")
+    db.commit()
+    _clear_refresh_cookie(response)
+    return {"message": "رمز عبور با موفقیت تغییر کرد؛ دوباره وارد شوید."}
 
 
 @router.get("/me", summary="نمایش حساب کاربر واردشده")
