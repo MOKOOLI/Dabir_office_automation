@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -9,6 +10,14 @@ class Settings(BaseSettings):
     environment: str = "development"
     database_url: str = "sqlite:///./dabir_dev.db"
     api_v1_prefix: str = "/api/v1"
+    secret_key: str = "dabir-development-only-change-this-secret"
+
+    @model_validator(mode="after")
+    def validate_security_settings(self):
+        if self.environment.lower() in {"production", "prod"}:
+            if self.secret_key == "dabir-development-only-change-this-secret" or len(self.secret_key) < 32:
+                raise ValueError("در محیط عملیاتی، SECRET_KEY تصادفی و حداقل ۳۲ نویسه‌ای الزامی است")
+        return self
 
     model_config = SettingsConfigDict(
         env_file=".env",
