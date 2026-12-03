@@ -36,7 +36,7 @@ def create_invitation(
     role: str,
     department_id,
     invited_by_user_id,
-) -> str:
+) -> tuple[str, OrganizationInvitation]:
     now = datetime.now(timezone.utc)
     db.execute(
         update(OrganizationInvitation)
@@ -49,7 +49,7 @@ def create_invitation(
         .values(revoked_at=now)
     )
     raw_token = secrets.token_urlsafe(40)
-    db.add(OrganizationInvitation(
+    invitation = OrganizationInvitation(
         organization_id=organization_id,
         email=email,
         role=role,
@@ -57,9 +57,10 @@ def create_invitation(
         invited_by_user_id=invited_by_user_id,
         token_hash=_digest(raw_token),
         expires_at=now + timedelta(days=INVITATION_DAYS),
-    ))
+    )
+    db.add(invitation)
     db.flush()
-    return raw_token
+    return raw_token, invitation
 
 
 def _load_valid_invitation(db: Session, raw_token: str) -> OrganizationInvitation:
