@@ -19,7 +19,7 @@ def test_login_returns_access_token_and_me_requires_it() -> None:
     TestingSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     with TestingSession() as session:
         session.add(User(
-            email="staff@example.test",
+            email="staff@example.com",
             full_name="کارمند دبیر",
             password_hash=hash_password("Long-Enough-Passphrase-2026!"),
             is_active=True,
@@ -40,12 +40,12 @@ def test_login_returns_access_token_and_me_requires_it() -> None:
 
     assert client.get("/api/v1/auth/me").status_code == 401
     failed = client.post("/api/v1/auth/login", json={
-        "email": "staff@example.test", "password": "incorrect-password"
+        "email": "staff@example.com", "password": "incorrect-password"
     })
     assert failed.status_code == 401
 
     logged_in = client.post("/api/v1/auth/login", json={
-        "email": "staff@example.test", "password": "Long-Enough-Passphrase-2026!"
+        "email": "staff@example.com", "password": "Long-Enough-Passphrase-2026!"
     })
     assert logged_in.status_code == 200
     token = logged_in.json()["access_token"]
@@ -53,6 +53,6 @@ def test_login_returns_access_token_and_me_requires_it() -> None:
 
     profile = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert profile.status_code == 200
-    assert profile.json()["email"] == "staff@example.test"
+    assert profile.json()["email"] == "staff@example.com"
     app.dependency_overrides.clear()
     engine.dispose()
