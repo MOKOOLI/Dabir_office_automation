@@ -71,3 +71,24 @@ def test_logout_revokes_refresh_token_and_revoke_all() -> None:
         assert rotate_refresh_session(db, token1) is None
         assert rotate_refresh_session(db, token2) is None
     engine.dispose()
+
+
+def test_replaying_normal_logout_does_not_revoke_other_devices() -> None:
+    engine = setup_db()
+    with Session(engine) as db:
+        user = User(email="multi-device@example.com", full_name="کاربر")
+        db.add(user)
+        db.flush()
+        logged_out_token, _ = issue_refresh_session(db, user)
+        other_device_token, other_session = issue_refresh_session(db, user)
+        db.commit()
+
+        assert revoke_refresh_session(db, logged_out_token)
+        db.commit()
+        # A replay of an ordinary logout token is not a rotation-reuse signal.
+        assert rotate_refresh_session(db, logged_out_token) is None
+        db.commit()
+        db.refresh(other_session)
+        assert other_session.revoked_at is None
+        assert rotate_refresh_session(db, other_device_token) is not None
+    engine.dispose()
