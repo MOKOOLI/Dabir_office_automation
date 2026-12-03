@@ -113,3 +113,19 @@ class AuditEvent(Base):
     ip_address: Mapped[str | None] = mapped_column(String(45))
     details: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class LetterSequence(TimestampMixin, Base):
+    """Atomic counter scoped to an organization, Jalali year and letter type."""
+    __tablename__ = "letter_sequences"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "letter_year", "letter_type", name="uq_letter_sequence_scope"),
+        CheckConstraint("last_value >= 0", name="ck_letter_sequence_nonnegative"),
+        CheckConstraint("letter_type IN ('incoming', 'outgoing', 'internal')", name="ck_letter_sequence_type"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
+    letter_year: Mapped[int] = mapped_column(Integer, nullable=False)
+    letter_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    last_value: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
