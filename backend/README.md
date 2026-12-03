@@ -46,7 +46,7 @@ uvicorn app.main:app --reload
 - توکن تصادفی یک‌بارمصرف است؛ فقط digest آن ذخیره می‌شود و پس از ۳۰ دقیقه منقضی می‌شود
 - ایجاد توکن جدید، توکن‌های قبلی استفاده‌نشده را باطل می‌کند
 - تغییر رمز عبور همه Refresh Sessionهای فعال کاربر را باطل می‌کند
-- ایمیل از طریق SMTP و لینک `FRONTEND_BASE_URL/reset-password?token=...` ارسال می‌شود
+- ایمیل از طریق SMTP و لینک `FRONTEND_BASE_URL/reset-password#token=...` (توکن در fragment قرار می‌گیرد تا در درخواست HTTP ارسال نشود) ارسال می‌شود
 - تا زمانی که SMTP و دامنه فرانت‌اند پیکربندی نشده باشند، ایمیل ارسال نمی‌شود؛ API عمداً توکن خام را در پاسخ برنمی‌گرداند
 
 متغیرهای SMTP: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`. در production مقدار HTTPS برای `FRONTEND_BASE_URL` اجباری است.
