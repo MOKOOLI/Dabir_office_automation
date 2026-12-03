@@ -1,4 +1,4 @@
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
@@ -25,6 +25,19 @@ _GENERIC_RESET_MESSAGE = "اگر حساب فعالی با این ایمیل وج
 def _client_ip(request: Request) -> str:
     # Do not trust X-Forwarded-For unless a trusted proxy layer is configured.
     return request.client.host if request.client else "unknown"
+
+
+def _require_same_origin(request: Request) -> None:
+    settings = get_settings()
+    origin = request.headers.get("origin")
+    production = settings.environment.lower() in {"production", "prod"}
+    if not origin and production:
+        raise HTTPException(status_code=403, detail="درخواست مرورگر معتبر نیست")
+    if origin:
+        expected = urlsplit(settings.frontend_base_url)
+        supplied = urlsplit(origin)
+        if not expected.scheme or not expected.netloc or (supplied.scheme, supplied.netloc) != (expected.scheme, expected.netloc):
+            raise HTTPException(status_code=403, detail="مبدأ درخواست مجاز نیست")
 
 
 def _set_refresh_cookie(response: Response, token: str) -> None:
@@ -95,6 +108,7 @@ def refresh(
     response: Response,
     db: Session = Depends(get_db),
 ) -> TokenResponse:
+    _require_same_origin(request)
     raw_refresh = request.cookies.get(_REFRESH_COOKIE)
     rotated = rotate_refresh_session(db, raw_refresh or "")
     if rotated is None:
@@ -116,6 +130,7 @@ def logout(
     response: Response,
     db: Session = Depends(get_db),
 ) -> Response:
+    _require_same_origin(request)
     revoke_refresh_session(db, request.cookies.get(_REFRESH_COOKIE))
     db.commit()
     _clear_refresh_cookie(response)
@@ -163,7 +178,7 @@ def request_password_reset(
         raw_token = create_password_reset_token(db, user)
         db.commit()
         reset_url = (
-            f"{settings.frontend_base_url.rstrip('/')}/reset-password?"
+            f"{settings.frontend_base_url.rstrip('/')}/reset-password#"
             f"{urlencode({'token': raw_token})}"
         )
         send_password_reset_email(user.email, reset_url)
