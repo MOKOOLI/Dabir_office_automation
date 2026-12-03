@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.models import Membership, OrganizationInvitation, User
+from app.models import Department, Membership, Organization, OrganizationInvitation, User
 from app.security.passwords import hash_password
 
 INVITATION_DAYS = 7
@@ -78,6 +78,13 @@ def _load_valid_invitation(db: Session, raw_token: str) -> OrganizationInvitatio
         expires_at = expires_at.replace(tzinfo=timezone.utc)
     if expires_at <= datetime.now(timezone.utc):
         raise InvitationInvalid()
+    organization = db.get(Organization, invitation.organization_id)
+    if organization is None or not organization.is_active:
+        raise InvitationInvalid()
+    if invitation.department_id is not None:
+        department = db.get(Department, invitation.department_id)
+        if department is None or not department.is_active or department.organization_id != invitation.organization_id:
+            raise InvitationInvalid()
     return invitation
 
 
