@@ -1,8 +1,8 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
 
+from app.api.auth import router as auth_router
 from app.core.config import get_settings
 from app.db import engine
 
@@ -18,6 +18,7 @@ def create_app(database_engine=None) -> FastAPI:
         redoc_url="/api/redoc",
         openapi_url="/api/openapi.json",
     )
+    application.include_router(auth_router, prefix=settings.api_v1_prefix)
 
     @application.get("/api/v1/health", tags=["سلامت"], summary="بررسی زنده بودن سرویس")
     def health() -> dict[str, str]:
@@ -29,7 +30,6 @@ def create_app(database_engine=None) -> FastAPI:
             with active_engine.connect() as connection:
                 connection.execute(text("SELECT 1"))
         except SQLAlchemyError as exc:
-            from fastapi import HTTPException
             raise HTTPException(status_code=503, detail="Database is not ready") from exc
         return {"status": "ready", "database": "connected"}
 
