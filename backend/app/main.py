@@ -3,6 +3,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.auth import router as auth_router
+from app.api.invitations import router as invitations_router
 from app.core.config import get_settings
 from app.db import engine
 
@@ -19,6 +20,7 @@ def create_app(database_engine=None) -> FastAPI:
         openapi_url="/api/openapi.json",
     )
     application.include_router(auth_router, prefix=settings.api_v1_prefix)
+    application.include_router(invitations_router, prefix=settings.api_v1_prefix)
 
     @application.get("/api/v1/health", tags=["سلامت"], summary="بررسی زنده بودن سرویس")
     def health() -> dict[str, str]:
