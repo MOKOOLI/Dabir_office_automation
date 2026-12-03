@@ -41,14 +41,15 @@ def rotate_refresh_session(db: Session, raw_token: str) -> tuple[User, str] | No
 
     now = datetime.now(timezone.utc)
     if current.revoked_at is not None:
-        # Reuse of a rotated token is treated as possible theft: revoke all
-        # active sessions for this account, not just this token family.
-        db.execute(
-            update(AuthSession)
-            .where(AuthSession.user_id == current.user_id, AuthSession.revoked_at.is_(None))
-            .values(revoked_at=now)
-        )
-        db.flush()
+        # Only a token that was explicitly replaced is a replay signal.
+        # A normal logout also revokes a token, but must not kill other devices.
+        if current.replaced_by_id is not None:
+            db.execute(
+                update(AuthSession)
+                .where(AuthSession.user_id == current.user_id, AuthSession.revoked_at.is_(None))
+                .values(revoked_at=now)
+            )
+            db.flush()
         return None
     expires_at = current.expires_at
     if expires_at.tzinfo is None:
