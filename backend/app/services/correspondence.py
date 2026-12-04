@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -38,7 +39,7 @@ def create_correspondence(
         import jdatetime
     except ImportError as exc:
         raise RuntimeError("کتابخانه تقویم شمسی نصب نشده است") from exc
-    letter_year = jdatetime.datetime.now().year
+    letter_year = jdatetime.datetime.fromgregorian(datetime=datetime.now(ZoneInfo("Asia/Tehran"))).year
     sequence = next_letter_sequence(
         db, organization_id=organization_id, letter_year=letter_year, letter_type=letter_type
     )
