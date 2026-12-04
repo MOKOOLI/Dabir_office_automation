@@ -218,6 +218,7 @@ def correspondence_history(
     context = _tenant(db, user, organization_id, Permission.CORRESPONDENCE_READ)
     try:
         item = get_correspondence(db, organization_id=context.organization_id, correspondence_id=correspondence_id)
+        _ensure_visible(db, context, item)
     except CorrespondenceNotFound as exc:
         raise HTTPException(status_code=404, detail="نامه یافت نشد") from exc
     routes = db.scalars(select(CorrespondenceRoute).where(
