@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app.models import Base, Correspondence, CorrespondenceRoute, Department, Membership, Organization, User
-from app.services.correspondence import InvalidRouteTarget, create_correspondence, get_correspondence, route_correspondence
+from app.services.correspondence import InvalidRouteTarget, create_correspondence, get_correspondence, route_correspondence, transition_correspondence
 
 
 @pytest.fixture
@@ -75,3 +75,20 @@ def test_route_records_history_and_updates_inbox_fields(db):
     assert item.assigned_to_department_id == dept.id
     assert route.to_department_id == dept.id
     assert db.query(CorrespondenceRoute).count() == 1
+
+
+
+def test_correspondence_transition_enforces_state_machine(db):
+    org, user, _ = seed(db)
+    item = Correspondence(organization_id=org.id, created_by_id=user.id, letter_year=1405,
+        letter_type="internal", sequence_number=1, subject="نامه", status="registered", confidentiality="normal")
+    db.add(item)
+    db.flush()
+    with pytest.raises(ValueError):
+        transition_correspondence(item=item, target_status="completed")
+    transition_correspondence(item=item, target_status="in_progress")
+    transition_correspondence(item=item, target_status="completed")
+    transition_correspondence(item=item, target_status="archived")
+    assert item.status == "archived"
+    with pytest.raises(ValueError):
+        transition_correspondence(item=item, target_status="in_progress")
