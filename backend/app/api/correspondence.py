@@ -145,6 +145,7 @@ def inbox(
     context = _tenant(db, user, organization_id, Permission.CORRESPONDENCE_READ)
     query = select(Correspondence).where(
         Correspondence.organization_id == context.organization_id,
+        _visibility_clause(context),
         or_(Correspondence.assigned_to_user_id == user.id,
             Correspondence.assigned_to_department_id == context.department_id),
         Correspondence.status.in_({"registered", "in_progress"}),
@@ -163,6 +164,7 @@ def get_letter(
     context = _tenant(db, user, organization_id, Permission.CORRESPONDENCE_READ)
     try:
         item = get_correspondence(db, organization_id=context.organization_id, correspondence_id=correspondence_id)
+        _ensure_visible(db, context, item)
     except CorrespondenceNotFound as exc:
         raise HTTPException(status_code=404, detail="نامه یافت نشد") from exc
     return CorrespondenceRead.from_model(item)
@@ -179,6 +181,7 @@ def route_letter(
     context = _tenant(db, user, payload.organization_id, Permission.CORRESPONDENCE_ROUTE)
     try:
         item = get_correspondence(db, organization_id=context.organization_id, correspondence_id=correspondence_id)
+        _ensure_visible(db, context, item)
         route = route_correspondence(
             db, item=item, actor_user_id=user.id, actor_department_id=context.department_id,
             target_department_id=payload.target_department_id, target_user_id=payload.target_user_id,
