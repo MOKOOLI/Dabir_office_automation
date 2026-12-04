@@ -57,7 +57,7 @@ class CorrespondenceRead(BaseModel):
             letter_year=item.letter_year,
             letter_type=item.letter_type,
             sequence_number=item.sequence_number,
-            letter_number=f"{item.letter_type[:1].upper()}-{item.letter_year}-{item.sequence_number:06d}",
+            letter_number=f"{ {'incoming': 'IN', 'outgoing': 'OUT', 'internal': 'INT'}[item.letter_type] }-{item.letter_year}-{item.sequence_number:06d}",
             subject=item.subject,
             sender=item.sender,
             recipient=item.recipient,
