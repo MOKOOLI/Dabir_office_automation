@@ -43,6 +43,18 @@ def _visibility_clause(context):
     )
 
 
+def _ensure_visible(db: Session, context, item: Correspondence) -> None:
+    visible_id = db.scalar(
+        select(Correspondence.id).where(
+            Correspondence.id == item.id,
+            Correspondence.organization_id == context.organization_id,
+            _visibility_clause(context),
+        )
+    )
+    if visible_id is None:
+        raise CorrespondenceNotFound
+
+
 def _tenant(db: Session, user: User, organization_id: UUID, permission: Permission):
     try:
         context = resolve_tenant_context(db, user_id=user.id, organization_id=organization_id)
