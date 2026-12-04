@@ -160,6 +160,32 @@ class Correspondence(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(24), default="registered", nullable=False)
     confidentiality: Mapped[str] = mapped_column(String(24), default="normal", nullable=False)
     body_summary: Mapped[str | None] = mapped_column(Text)
+    assigned_to_department_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("departments.id", ondelete="SET NULL"))
+    assigned_to_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class CorrespondenceRoute(Base):
+    __tablename__ = "correspondence_routes"
+    __table_args__ = (
+        Index("ix_correspondence_routes_org_letter", "organization_id", "correspondence_id"),
+        CheckConstraint(
+            "(to_department_id IS NOT NULL AND to_user_id IS NULL) OR "
+            "(to_department_id IS NULL AND to_user_id IS NOT NULL)",
+            name="ck_correspondence_route_one_target",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
+    correspondence_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("correspondence.id", ondelete="CASCADE"), nullable=False)
+    from_department_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("departments.id", ondelete="SET NULL"))
+    to_department_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("departments.id", ondelete="SET NULL"))
+    to_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    assigned_by_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    note: Mapped[str | None] = mapped_column(String(1000))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 
 class AuditEvent(Base):
