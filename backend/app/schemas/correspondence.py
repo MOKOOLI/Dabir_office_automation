@@ -80,3 +80,10 @@ class CorrespondenceRouteRead(BaseModel):
     due_at: datetime | None
     note: str | None
     created_at: datetime
+
+
+class CorrespondenceTransition(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    organization_id: UUID
+    target_status: str
