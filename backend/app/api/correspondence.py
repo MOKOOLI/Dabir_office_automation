@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -17,6 +17,30 @@ from app.services.correspondence import (
 )
 
 router = APIRouter(prefix="/correspondence", tags=["دبیرخانه و مکاتبات"])
+
+
+def _visibility_clause(context):
+    # Confidential files are limited to records staff, organization administrators,
+    # their creator, and their current assignee. Secret files are strictly assigned.
+    privileged = context.role in {"owner", "org_admin", "records_manager"}
+    normal = Correspondence.confidentiality == "normal"
+    if privileged:
+        return or_(normal, Correspondence.confidentiality.in_({"confidential", "secret"}))
+    confidential_access = or_(
+        Correspondence.created_by_id == context.user_id,
+        Correspondence.assigned_to_user_id == context.user_id,
+        and_(Correspondence.assigned_to_department_id == context.department_id,
+             context.department_id is not None),
+    )
+    secret_access = or_(
+        Correspondence.created_by_id == context.user_id,
+        Correspondence.assigned_to_user_id == context.user_id,
+    )
+    return or_(
+        normal,
+        and_(Correspondence.confidentiality == "confidential", confidential_access),
+        and_(Correspondence.confidentiality == "secret", secret_access),
+    )
 
 
 def _tenant(db: Session, user: User, organization_id: UUID, permission: Permission):
@@ -81,7 +105,7 @@ def list_letters(
     db: Session = Depends(get_db),
 ):
     context = _tenant(db, user, organization_id, Permission.CORRESPONDENCE_READ)
-    query = select(Correspondence).where(Correspondence.organization_id == context.organization_id)
+    query = select(Correspondence).where(Correspondence.organization_id == context.organization_id, _visibility_clause(context))
     if status:
         if status not in {"registered", "in_progress", "completed", "archived"}:
             raise HTTPException(status_code=422, detail="وضعیت معتبر نیست")
