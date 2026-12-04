@@ -83,6 +83,8 @@ def route_correspondence(
     due_at: datetime | None,
     note: str | None,
 ) -> CorrespondenceRoute:
+    if item.status not in {"registered", "in_progress"}:
+        raise ValueError("نامه مختومه یا بایگانی‌شده قابل ارجاع مجدد نیست")
     if target_department_id is not None:
         target = db.scalar(select(Department).where(
             Department.id == target_department_id,
