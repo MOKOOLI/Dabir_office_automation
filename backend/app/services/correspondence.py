@@ -123,3 +123,15 @@ def route_correspondence(
     db.add(route)
     db.flush()
     return route
+
+
+def transition_correspondence(*, item: Correspondence, target_status: str) -> None:
+    allowed = {
+        "registered": {"in_progress"},
+        "in_progress": {"completed"},
+        "completed": {"archived"},
+        "archived": set(),
+    }
+    if target_status not in allowed.get(item.status, set()):
+        raise ValueError("تغییر وضعیت انتخاب‌شده مجاز نیست")
+    item.status = target_status
