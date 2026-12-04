@@ -34,7 +34,7 @@ def seed(db):
 def test_create_letter_allocates_sequence_and_persists(db, monkeypatch):
     monkeypatch.setattr("app.services.correspondence.jdatetime", None, raising=False)
     import sys, types
-    fake = types.SimpleNamespace(datetime=types.SimpleNamespace(now=lambda: types.SimpleNamespace(year=1405)))
+    fake = types.SimpleNamespace(datetime=types.SimpleNamespace(fromgregorian=lambda **kwargs: types.SimpleNamespace(year=1405)))
     monkeypatch.setitem(sys.modules, "jdatetime", fake)
     org, user, _ = seed(db)
     item = create_correspondence(db, organization_id=org.id, created_by_id=user.id,
