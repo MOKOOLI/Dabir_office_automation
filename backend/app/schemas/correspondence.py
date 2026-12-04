@@ -1,5 +1,6 @@
 from datetime import datetime
 from uuid import UUID
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -8,11 +9,11 @@ class CorrespondenceCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     organization_id: UUID
-    letter_type: str
+    letter_type: Literal["incoming", "outgoing", "internal"]
     subject: str = Field(min_length=2, max_length=300)
     sender: str | None = Field(default=None, max_length=200)
     recipient: str | None = Field(default=None, max_length=200)
-    confidentiality: str = "normal"
+    confidentiality: Literal["normal", "confidential", "secret"] = "normal"
     body_summary: str | None = Field(default=None, max_length=5000)
 
 
@@ -29,6 +30,8 @@ class CorrespondenceRouteCreate(BaseModel):
     def require_one_target(self):
         if (self.target_department_id is None) == (self.target_user_id is None):
             raise ValueError("دقیقاً یک مقصد، واحد یا کاربر، باید انتخاب شود")
+        if self.due_at is not None and self.due_at.tzinfo is None:
+            raise ValueError("مهلت اقدام باید همراه منطقه زمانی ارسال شود")
         return self
 
 
@@ -86,4 +89,4 @@ class CorrespondenceTransition(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     organization_id: UUID
-    target_status: str
+    target_status: Literal["completed", "archived"]
