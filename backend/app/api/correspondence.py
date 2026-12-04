@@ -6,14 +6,14 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import Correspondence, CorrespondenceRoute, User
-from app.schemas.correspondence import CorrespondenceCreate, CorrespondenceRead, CorrespondenceRouteCreate
+from app.schemas.correspondence import CorrespondenceCreate, CorrespondenceRead, CorrespondenceRouteCreate, CorrespondenceTransition
 from app.security.current_user import get_current_user
 from app.security.permissions import Permission
 from app.security.tenant import TenantAccessDenied, authorize_tenant_action, resolve_tenant_context
 from app.services.audit import record_audit_event
 from app.services.correspondence import (
     CorrespondenceNotFound, InvalidRouteTarget, create_correspondence,
-    get_correspondence, route_correspondence,
+    get_correspondence, route_correspondence, transition_correspondence,
 )
 
 router = APIRouter(prefix="/correspondence", tags=["دبیرخانه و مکاتبات"])
@@ -233,3 +233,51 @@ def correspondence_history(
              "to_user_id": str(r.to_user_id) if r.to_user_id else None,
              "assigned_by_user_id": str(r.assigned_by_user_id), "due_at": r.due_at,
              "note": r.note, "created_at": r.created_at} for r in routes]
+
+
+@router.post("/{correspondence_id}/transition", summary="تغییر کنترل‌شده وضعیت نامه")
+def transition_letter(
+    correspondence_id: UUID,
+    payload: CorrespondenceTransition,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    permission = Permission.CORRESPONDENCE_ARCHIVE if payload.target_status == "archived" else Permission.CORRESPONDENCE_READ
+    context = _tenant(db, user, payload.organization_id, permission)
+    try:
+        item = get_correspondence(db, organization_id=context.organization_id, correspondence_id=correspondence_id)
+        _ensure_visible(db, context, item)
+        if payload.target_status == "completed":
+            privileged = context.role in {"owner", "org_admin", "records_manager", "department_head"}
+            assigned = item.assigned_to_user_id == user.id or (
+                context.department_id is not None
+                and item.assigned_to_department_id == context.department_id
+            )
+            if not (privileged or assigned):
+                raise HTTPException(status_code=403, detail="فقط مسئول ارجاع‌شده می‌تواند نامه را مختومه کند")
+        elif payload.target_status == "archived":
+            if context.role not in {"owner", "org_admin", "records_manager"}:
+                raise HTTPException(status_code=403, detail="اجازه بایگانی نامه را ندارید")
+        else:
+            raise HTTPException(status_code=422, detail="وضعیت مقصد معتبر نیست")
+        previous_status = item.status
+        transition_correspondence(item=item, target_status=payload.target_status)
+        record_audit_event(
+            db, organization_id=context.organization_id, actor_user_id=user.id,
+            action="correspondence.status_changed", resource_type="correspondence",
+            resource_id=str(item.id),
+            details={"from": previous_status, "to": item.status},
+            ip_address=request.client.host if request.client else None,
+        )
+        db.commit()
+        return {"message": "وضعیت نامه به‌روزرسانی شد", "status": item.status}
+    except CorrespondenceNotFound as exc:
+        db.rollback()
+        raise HTTPException(status_code=404, detail="نامه یافت نشد") from exc
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except Exception:
+        db.rollback()
+        raise
